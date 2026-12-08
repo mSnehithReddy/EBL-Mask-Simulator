@@ -110,5 +110,11 @@ export function ResistPreviewCanvas({
     );
   }, [profile, metrics, maskType, noiseSeed]);
 
-  return <canvas ref={canvasRef} className="instrument-canvas" style={{ width: 296, height: 128 }} />;
+  return (
+    <canvas
+      ref={canvasRef}
+      className="instrument-canvas"
+      style={{ width: '100%', aspectRatio: '296 / 128', height: 'auto' }}
+    />
+  );
 }

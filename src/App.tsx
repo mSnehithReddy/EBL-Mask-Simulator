@@ -4,6 +4,7 @@ import {
   BookOpen,
   Compass,
   Eye,
+  Layers,
   Minus,
   Moon,
   Pause,
@@ -42,7 +43,20 @@ const DEFAULT_PARAMS: SimulationParams = {
   showLabels: true,
 };
 
+type ViewportMode = 'mobile' | 'tablet' | 'desktop';
+
+function getViewportMode(): ViewportMode {
+  if (typeof window === 'undefined') return 'desktop';
+  if (window.innerWidth <= 768) return 'mobile';
+  if (window.innerWidth <= 1024) return 'tablet';
+  return 'desktop';
+}
+
 export function App() {
+  const [viewportMode, setViewportMode] = useState<ViewportMode>(getViewportMode);
+  const isMobile = viewportMode === 'mobile';
+  const isCompact = viewportMode !== 'desktop';
+
   const [machineId, setMachineId] = useState<MachineId>('mbmw');
   const exhibit = useMemo(() => getExhibitById(machineId), [machineId]);
 
@@ -56,12 +70,31 @@ export function App() {
 
   // Left-side drawer slot ('none' | 'controls' | 'learn') prevents overlap
   const [leftPanel, setLeftPanel] = useState<'none' | 'controls' | 'learn'>('none');
-  const [dataOpen, setDataOpen] = useState(true);
+  const [dataOpen, setDataOpen] = useState(() => getViewportMode() !== 'mobile');
+  const [viewsOpen, setViewsOpen] = useState(false);
   const [noiseSeed, setNoiseSeed] = useState(1);
 
   // Guided camera tour state
   const [tourActive, setTourActive] = useState(false);
   const [tourIndex, setTourIndex] = useState(0);
+
+  // Keep viewportMode in sync with window resizes / orientation changes
+  useEffect(() => {
+    const onResize = () => {
+      const next = getViewportMode();
+      setViewportMode((prev) => {
+        if (prev !== next && next === 'mobile') {
+          // Avoid overlapping drawers when shrinking to mobile
+          setLeftPanel('none');
+          setDataOpen(false);
+          setViewsOpen(false);
+        }
+        return next;
+      });
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<SceneEngine | null>(null);
@@ -180,8 +213,52 @@ export function App() {
     [exhibit.tour, flyToViewId],
   );
 
+  const toggleLeftPanel = (target: 'controls' | 'learn') => {
+    setLeftPanel((prev) => {
+      const next = prev === target ? 'none' : target;
+      if (next !== 'none' && isCompact) {
+        setDataOpen(false);
+        setViewsOpen(false);
+        setSelectedPin(null);
+        setTourActive(false);
+      }
+      return next;
+    });
+  };
+
+  const toggleDataDrawer = () => {
+    setDataOpen((prev) => {
+      const next = !prev;
+      if (next && isCompact) {
+        setLeftPanel('none');
+        setViewsOpen(false);
+        setSelectedPin(null);
+        setTourActive(false);
+      }
+      return next;
+    });
+  };
+
+  const toggleViewsSheet = () => {
+    setViewsOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setLeftPanel('none');
+        setDataOpen(false);
+        setSelectedPin(null);
+        setTourActive(false);
+      }
+      return next;
+    });
+  };
+
   const handleStartTour = () => {
     setSelectedPin(null);
+    if (isCompact) {
+      setLeftPanel('none');
+      setDataOpen(false);
+      setViewsOpen(false);
+    }
     setTourActive(true);
     setTourIndex(0);
     const first = exhibit.tour[0];
@@ -196,6 +273,11 @@ export function App() {
 
   const handlePinClick = (pin: SubsystemPin) => {
     setTourActive(false);
+    if (isMobile) {
+      setLeftPanel('none');
+      setDataOpen(false);
+      setViewsOpen(false);
+    }
     setSelectedPin(pin);
     flyToViewId(pin.viewId, false);
   };
@@ -208,11 +290,15 @@ export function App() {
       doseUcCm2: 45,
     }));
     setDataOpen(true);
-    setLeftPanel('controls');
+    setViewsOpen(false);
+    setLeftPanel(isCompact ? 'none' : 'controls');
   };
 
   const activeView =
     exhibit.views.find((v) => v.id === activeViewId) ?? exhibit.views[0];
+  const hasMobileOverlay =
+    isMobile &&
+    (leftPanel !== 'none' || dataOpen || viewsOpen || tourActive || !!selectedPin);
 
   return (
     <div className="museum-shell">
@@ -224,7 +310,8 @@ export function App() {
           <span className="exhibit-pill">E-Beam Museum</span>
           <div className="title-stack">
             <h1>
-              {exhibit.name} · {exhibit.era}
+              {exhibit.name}
+              <span className="title-era"> · {exhibit.era}</span>
             </h1>
             <p>{exhibit.subtitle}</p>
           </div>
@@ -232,7 +319,7 @@ export function App() {
 
         <div className="banner-actions">
           <select
-            className="hud-select"
+            className="hud-select machine-select"
             aria-label="Select machine exhibit"
             value={machineId}
             onChange={(e) => setMachineId(e.target.value as MachineId)}
@@ -249,49 +336,46 @@ export function App() {
           </select>
 
           <button
-            className={`hud-btn ${tourActive ? 'active' : ''}`}
+            className={`hud-btn desktop-only-btn ${tourActive ? 'active' : ''}`}
             onClick={() => (tourActive ? setTourActive(false) : handleStartTour())}
             title="Start interactive guided camera tour"
           >
             <Compass size={14} />
-            {tourActive ? 'Exit guide' : 'Start guide'}
+            <span className="btn-label">{tourActive ? 'Exit guide' : 'Start guide'}</span>
           </button>
 
           <button
-            className={`hud-btn ${leftPanel === 'controls' ? 'active' : ''}`}
-            onClick={() =>
-              setLeftPanel((p) => (p === 'controls' ? 'none' : 'controls'))
-            }
+            className={`hud-btn desktop-only-btn ${leftPanel === 'controls' ? 'active' : ''}`}
+            onClick={() => toggleLeftPanel('controls')}
             title="Toggle Experiment Controls drawer"
           >
             <SlidersHorizontal size={14} />
-            Controls
+            <span className="btn-label">Controls</span>
           </button>
 
           <button
-            className={`hud-btn ${leftPanel === 'learn' ? 'active' : ''}`}
-            onClick={() =>
-              setLeftPanel((p) => (p === 'learn' ? 'none' : 'learn'))
-            }
+            className={`hud-btn desktop-only-btn ${leftPanel === 'learn' ? 'active' : ''}`}
+            onClick={() => toggleLeftPanel('learn')}
             title="Open Physics & Engineering Guide"
           >
             <BookOpen size={14} />
-            Learn
+            <span className="btn-label">Learn</span>
           </button>
 
           <button
-            className={`hud-btn ${dataOpen ? 'active' : ''}`}
-            onClick={() => setDataOpen((o) => !o)}
+            className={`hud-btn desktop-only-btn ${dataOpen ? 'active' : ''}`}
+            onClick={toggleDataDrawer}
             title="Toggle Live Instruments Data drawer"
           >
             <Activity size={14} />
-            Data
+            <span className="btn-label">Data</span>
           </button>
 
           <button
-            className={`hud-btn ${params.running ? 'active' : ''}`}
+            className={`hud-btn icon-only ${params.running ? 'active' : ''}`}
             onClick={() => setParams((p) => ({ ...p, running: !p.running }))}
             title={params.running ? 'Pause simulation' : 'Play simulation'}
+            aria-label={params.running ? 'Pause simulation' : 'Play simulation'}
           >
             {params.running ? <Pause size={15} /> : <Play size={15} />}
           </button>
@@ -300,6 +384,7 @@ export function App() {
             className="hud-btn icon-only"
             onClick={handleResetView}
             title="Reset camera view"
+            aria-label="Reset camera view"
           >
             <RotateCcw size={15} />
           </button>
@@ -308,90 +393,116 @@ export function App() {
             className="hud-btn icon-only"
             onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
             title="Toggle dark / light theme"
+            aria-label="Toggle dark / light theme"
           >
             {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
           </button>
         </div>
       </header>
 
-      {/* Top-Left Viewport Toolbar */}
-      <aside className="viewport-toolbar">
-        <span className="toolbar-label">Subsystem View</span>
-        <select
-          className="hud-select"
-          aria-label="Camera subsystem view"
-          value={activeViewId}
-          onChange={(e) => {
-            setTourActive(false);
-            flyToViewId(e.target.value, true);
-          }}
-        >
-          {exhibit.views.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.label}
-            </option>
-          ))}
-        </select>
+      {/* Top-Left Viewport Toolbar (Desktop/Tablet) or Bottom Sheet (Mobile when open) */}
+      {(!isMobile || viewsOpen) && (
+        <aside className="viewport-toolbar" aria-label="Camera and render controls">
+          {isMobile && (
+            <div className="drawer-header mobile-sheet-header">
+              <div className="drawer-title">
+                <Layers size={15} />
+                <span>Camera &amp; Render Layers</span>
+              </div>
+              <button
+                className="hud-btn icon-only"
+                style={{ width: 28, height: 28 }}
+                onClick={() => setViewsOpen(false)}
+                aria-label="Close camera controls"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
 
-        <span className="toolbar-label" style={{ marginTop: 4 }}>
-          Render Layers
-        </span>
-        <div className="toggle-row">
-          <button
-            className={`hud-btn ${params.xray ? 'active' : ''}`}
-            onClick={() => setParams((p) => ({ ...p, xray: !p.xray }))}
-            title="Toggle X-ray vacuum shell cutaway"
-          >
-            <Eye size={13} />
-            X-ray
-          </button>
-          <button
-            className={`hud-btn ${params.showBeam ? 'active' : ''}`}
-            onClick={() => setParams((p) => ({ ...p, showBeam: !p.showBeam }))}
-            title="Toggle electron beam paths"
-          >
-            <Zap size={13} />
-            Beam
-          </button>
-          <button
-            className={`hud-btn ${params.showLabels ? 'active' : ''}`}
-            onClick={() =>
-              setParams((p) => ({ ...p, showLabels: !p.showLabels }))
-            }
-            title="Toggle 3D subsystem labels"
-          >
-            <Tag size={13} />
-            Labels
-          </button>
-        </div>
+          <div className="viewport-toolbar-body">
+            <span className="toolbar-label">Subsystem View</span>
+            <select
+              className="hud-select"
+              aria-label="Camera subsystem view"
+              value={activeViewId}
+              onChange={(e) => {
+                setTourActive(false);
+                flyToViewId(e.target.value, !isMobile);
+                if (isMobile) setViewsOpen(false);
+              }}
+            >
+              {exhibit.views.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
 
-        <span className="toolbar-label" style={{ marginTop: 4 }}>
-          Camera Zoom
-        </span>
-        <div className="zoom-row">
-          <button
-            className="hud-btn"
-            onClick={() => engineRef.current?.zoom(0.8)}
-            title="Zoom in"
-          >
-            <Plus size={14} />
-          </button>
-          <button
-            className="hud-btn"
-            onClick={() => engineRef.current?.zoom(1.25)}
-            title="Zoom out"
-          >
-            <Minus size={14} />
-          </button>
-          <button
-            className="hud-btn"
-            onClick={handleResetView}
-            title="Reset camera"
-          >
-            <RotateCcw size={13} />
-          </button>
-        </div>
-      </aside>
+            <span className="toolbar-label" style={{ marginTop: 4 }}>
+              Render Layers
+            </span>
+            <div className="toggle-row">
+              <button
+                className={`hud-btn ${params.xray ? 'active' : ''}`}
+                onClick={() => setParams((p) => ({ ...p, xray: !p.xray }))}
+                title="Toggle X-ray vacuum shell cutaway"
+              >
+                <Eye size={13} />
+                X-ray
+              </button>
+              <button
+                className={`hud-btn ${params.showBeam ? 'active' : ''}`}
+                onClick={() => setParams((p) => ({ ...p, showBeam: !p.showBeam }))}
+                title="Toggle electron beam paths"
+              >
+                <Zap size={13} />
+                Beam
+              </button>
+              <button
+                className={`hud-btn ${params.showLabels ? 'active' : ''}`}
+                onClick={() =>
+                  setParams((p) => ({ ...p, showLabels: !p.showLabels }))
+                }
+                title="Toggle 3D subsystem labels"
+              >
+                <Tag size={13} />
+                Labels
+              </button>
+            </div>
+
+            <span className="toolbar-label" style={{ marginTop: 4 }}>
+              Camera Zoom
+            </span>
+            <div className="zoom-row">
+              <button
+                className="hud-btn"
+                onClick={() => engineRef.current?.zoom(0.8)}
+                title="Zoom in"
+                aria-label="Zoom in"
+              >
+                <Plus size={14} />
+              </button>
+              <button
+                className="hud-btn"
+                onClick={() => engineRef.current?.zoom(1.25)}
+                title="Zoom out"
+                aria-label="Zoom out"
+              >
+                <Minus size={14} />
+              </button>
+              <button
+                className="hud-btn"
+                onClick={handleResetView}
+                title="Reset camera"
+                aria-label="Reset camera"
+              >
+                <RotateCcw size={13} />
+              </button>
+            </div>
+          </div>
+        </aside>
+      )}
 
       {/* Left Collapsible Slot: Controls OR Educational Guide */}
       <ControlsDrawer
@@ -408,6 +519,7 @@ export function App() {
         machineId={machineId}
         onJumpToView={(viewId) => {
           setTourActive(false);
+          if (isMobile) setLeftPanel('none');
           flyToViewId(viewId, true);
         }}
         onRunPecDemo={handleRunPecDemo}
@@ -456,8 +568,7 @@ export function App() {
       {/* Subsystem Inspector Card (hidden during Guided Tour) */}
       {selectedPin && !tourActive && (
         <section
-          className="inspector-card"
-          style={{ right: dataOpen ? 360 : 14 }}
+          className={`inspector-card ${dataOpen ? 'shifted' : ''}`}
         >
           <div className="inspector-header">
             <span className="inspector-tag">Subsystem Inspector</span>
@@ -475,10 +586,51 @@ export function App() {
         </section>
       )}
 
-      {/* Bottom Scale Caption */}
-      <footer className="scale-footer">
-        <strong>{activeView.label}</strong> · {activeView.scaleCaption}
-      </footer>
+      {/* Bottom Scale Caption (hidden on mobile when a sheet/card is open) */}
+      {!hasMobileOverlay && (
+        <footer className="scale-footer">
+          <strong>{activeView.label}</strong> · {activeView.scaleCaption}
+        </footer>
+      )}
+
+      {/* Mobile Bottom Navigation Dock */}
+      <nav className="mobile-dock" aria-label="Simulator controls">
+        <button
+          className={`mobile-dock-btn ${viewsOpen ? 'active' : ''}`}
+          onClick={toggleViewsSheet}
+        >
+          <Layers size={17} />
+          <span>Views</span>
+        </button>
+        <button
+          className={`mobile-dock-btn ${leftPanel === 'controls' ? 'active' : ''}`}
+          onClick={() => toggleLeftPanel('controls')}
+        >
+          <SlidersHorizontal size={17} />
+          <span>Controls</span>
+        </button>
+        <button
+          className={`mobile-dock-btn ${dataOpen ? 'active' : ''}`}
+          onClick={toggleDataDrawer}
+        >
+          <Activity size={17} />
+          <span>Data</span>
+        </button>
+        <button
+          className={`mobile-dock-btn ${leftPanel === 'learn' ? 'active' : ''}`}
+          onClick={() => toggleLeftPanel('learn')}
+        >
+          <BookOpen size={17} />
+          <span>Learn</span>
+        </button>
+        <button
+          className={`mobile-dock-btn ${tourActive ? 'active' : ''}`}
+          onClick={() => (tourActive ? setTourActive(false) : handleStartTour())}
+        >
+          <Compass size={17} />
+          <span>{tourActive ? 'Exit' : 'Tour'}</span>
+        </button>
+      </nav>
     </div>
   );
 }

@@ -39,7 +39,7 @@ export function MaskMapCanvas({
 
       // 6025 (6-inch) square blank on left
       const box = 104;
-      const bx = 18;
+      const bx = 12;
       const by = 14;
       ctx.fillStyle = maskType === 'euv' ? '#0f293d' : '#1e293b';
       ctx.fillRect(bx, by, box, box);
@@ -85,13 +85,13 @@ export function MaskMapCanvas({
       ctx.strokeRect(qx, qy, qw, qh);
 
       // Telemetry text on right half
-      const tx = 138;
+      const tx = 128;
       ctx.fillStyle = '#e2e8f0';
       ctx.font = '600 11px "JetBrains Mono", monospace';
       ctx.fillText('6025 MASK BLANK', tx, 30);
 
       ctx.fillStyle = '#94a3b8';
-      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.font = '9.5px "JetBrains Mono", monospace';
       ctx.fillText('Size: 152.4 × 152.4 mm', tx, 50);
       ctx.fillText(
         `Stack: ${maskType === 'euv' ? 'TaBN / 40×MoSi' : 'Cr / Fused Silica'}`,
@@ -100,8 +100,8 @@ export function MaskMapCanvas({
       );
       ctx.fillText(
         machineId === 'mbmw'
-          ? 'Mode: 262,144 parallel beams'
-          : 'Mode: Single VSB vector beam',
+          ? 'Mode: 262k parallel beams'
+          : 'Mode: Single VSB beam',
         tx,
         82,
       );
@@ -121,7 +121,7 @@ export function MaskMapCanvas({
     <canvas
       ref={canvasRef}
       className="instrument-canvas"
-      style={{ width: 296, height: 132 }}
+      style={{ width: '100%', aspectRatio: '296 / 132', height: 'auto' }}
     />
   );
 }

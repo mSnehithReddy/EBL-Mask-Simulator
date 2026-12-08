@@ -229,7 +229,12 @@ export class SceneEngine {
   private resize(): void {
     const width = this.canvas.clientWidth || window.innerWidth;
     const height = this.canvas.clientHeight || window.innerHeight;
-    this.camera.aspect = width / height;
+    const aspect = width / height;
+    this.camera.aspect = aspect;
+    this.camera.fov =
+      aspect < 1
+        ? THREE.MathUtils.clamp(38 / Math.pow(aspect, 0.52), 38, 60)
+        : 38;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
     this.composer.setSize(width, height);

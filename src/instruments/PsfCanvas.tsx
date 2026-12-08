@@ -92,5 +92,11 @@ export function PsfCanvas({ profile, pecEnabled }: PsfCanvasProps) {
     ctx.fillText('Threshold', w - 64, threshY - 4);
   }, [profile, pecEnabled]);
 
-  return <canvas ref={canvasRef} className="instrument-canvas" style={{ width: 296, height: 132 }} />;
+  return (
+    <canvas
+      ref={canvasRef}
+      className="instrument-canvas"
+      style={{ width: '100%', aspectRatio: '296 / 132', height: 'auto' }}
+    />
+  );
 }
